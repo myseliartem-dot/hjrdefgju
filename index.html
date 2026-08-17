@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BACKROOMS: THE ENDLESS HALLS — MULTIPLAYER</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050403;color:#eee;font-family:Arial,sans-serif}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
+.ui{position:fixed;z-index:4;pointer-events:none}
+#top{top:12px;left:50%;transform:translateX(-50%);width:min(92vw,1000px);text-align:center}
+#global{display:none;background:rgba(100,20,10,.92);border:1px solid #d8a35c;padding:12px 18px;font-weight:bold;letter-spacing:1px;box-shadow:0 0 30px #000}
+#hud{left:16px;top:16px;background:rgba(0,0,0,.55);padding:12px 16px;border:1px solid #67572f;min-width:230px}
+#status{right:16px;top:16px;text-align:right;background:rgba(0,0,0,.45);padding:10px 14px;border:1px solid #3c3523}
+#hint{bottom:18px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:9px 15px;border:1px solid #51482f}
+#promo,#admin,#menu,#dead,#win,#pause{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.78)}
+.panel{width:min(720px,92vw);padding:30px;background:rgba(8,7,5,.96);border:1px solid #8b713b;box-shadow:0 0 70px #000}
+h1{margin:0 0 8px;text-align:center;letter-spacing:8px;color:#d7c18a;text-shadow:0 0 20px #8c6325}
+h2{color:#bba36d;font-weight:400;letter-spacing:3px}
+p{color:#bbb;line-height:1.6}.hidden{display:none!important}
+button,input{font:inherit}button{background:#17130c;color:#ead9a6;border:1px solid #8c743b;padding:11px 17px;cursor:pointer}button:hover{background:#2a2111}
+input{width:100%;padding:12px;background:#090806;color:#eee;border:1px solid #5d4f2f;outline:none}
+.row{display:flex;gap:10px;margin-top:12px}.row>*{flex:1}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.badge{color:#d8c083}.danger{color:#df8875}.muted{color:#777}
+label{display:block;margin:12px 0 5px;color:#aaa}
+#adminPanel{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.adminbox{border:1px solid #493e29;padding:14px;background:#0c0a07}
+#playerList{max-height:180px;overflow:auto;font-size:13px;line-height:1.8}
+
+  .actions{transform:scale(.78);transform-origin:bottom right;bottom:8px;right:8px}
+  #hud,#status{top:6px}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="top" class="ui"><div id="global"></div></div>
+<div id="hud" class="ui hidden">
+  <div><span class="badge">ПРЕДОХРАНИТЕЛИ:</span> <span id="fuses">0/3</span></div>
+  <div><span class="badge">СТАМИНА:</span> <span id="stamina">100%</span></div>
+  <div><span class="badge">РАНГ:</span> <span id="rank">Игрок</span></div>
+  <div><span class="badge">МИКРОФОН:</span> <span id="mic">ВЫКЛ</span></div>
+</div>
+<div id="status" class="ui hidden"><div id="players">Игроков: 1</div><div id="monsterCount">Монстров: 0</div></div>
+<div id="hint" class="ui hidden">WASD — ходьба · Shift — бег · F — фонарь · E — действие · O — промокод · R — админ-панель</div>
+
+
+<div id="pcOnlyNotice" class="ui" style="margin:12px auto;text-align:center;font-size:12px;opacity:.8">PC ONLY · WASD / мышь / клавиатура</div>
+<div id="menu">
+ <div class="panel">
+  <h1>BACKROOMS</h1><h2>THE ENDLESS HALLS — MULTIPLAYER</h2>
+  <p>Найди три предохранителя и выберись. В лабиринте бродят несколько сущностей.</p>
+  <p>Если микрофон включён и ты говоришь достаточно громко, сущности услышат шум и начнут охоту.</p>
+  <label>Имя игрока</label><input id="name" maxlength="20" value="LostPlayer">
+  <div class="row"><button id="start">ВОЙТИ В BACKROOMS</button><button id="micBtn">🎙 ВКЛЮЧИТЬ МИКРОФОН</button></div>
+  <p class="muted">Микрофон обрабатывается локально: игра отправляет серверу только факт/уровень шума, а не запись голоса.</p>
+ </div>
+</div>
+
+<div id="promo" class="hidden">
+ <div class="panel"><h2>ПРОМОКОД</h2><p>Введите промокод:</p><input id="promoInput" autocomplete="off"><div class="row"><button id="promoSend">АКТИВИРОВАТЬ</button><button id="promoClose">ЗАКРЫТЬ</button></div><p id="promoMsg"></p></div>
+</div>
+
+<div id="admin" class="hidden">
+ <div class="panel">
+  <h2>АДМИН-ПАНЕЛЬ</h2>
+  <div id="adminPanel">
+   <div class="adminbox"><b>Режимы</b><div class="row"><button id="flyBtn">FLY: ВЫКЛ</button><button id="specBtn">СЛЕДИТЬ</button></div></div>
+   <div class="adminbox"><b>Глобальное сообщение</b><input id="globalInput" maxlength="120"><button id="globalBtn" style="margin-top:8px;width:100%">ОТПРАВИТЬ</button></div>
+   <div class="adminbox" style="grid-column:1/-1"><b>Игроки</b><div id="playerList"></div></div>
+  </div>
+  <div class="row"><button id="adminClose">ЗАКРЫТЬ</button></div>
+ </div>
+</div>
+
+<div id="dead" class="hidden"><div class="panel"><h1>ТЫ НЕ УСПЕЛ</h1><p>Сущность услышала тебя.</p><button onclick="location.reload()">СНОВА</button></div></div>
+<div id="win" class="hidden"><div class="panel"><h1>ВЫХОД</h1><p>Ты нашёл выход… но слышишь шаги уже снаружи.</p><button onclick="location.reload()">ЕЩЁ РАЗ</button></div></div>
+<div id="pause" class="hidden"><div class="panel"><h2>ПАУЗА</h2><p>Нажми ESC, чтобы продолжить.</p></div></div>
+
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let W,H,DPR=1;function resize(){DPR=devicePixelRatio||1;W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+
+const keys=new Set();
+
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys.add(k);
+ if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift','f','e','o','r','escape'].includes(k))e.preventDefault();
+ if(k==='o'&&!e.repeat&&gameStarted)openPromo();
+ if(k==='r'&&!e.repeat&&gameStarted&&isAdmin)toggleAdmin();
+ if(k==='escape'&&!e.repeat&&gameStarted)togglePause();
+});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+
+let socket=null,myId=null,gameStarted=false,isAdmin=false,paused=false,fly=false,spectate=false;
+let audio=null,master=null,analyser=null,micStream=null,micOn=false,lastVoice=0;
+let player={x:3,y:3,a:0,stamina:1,sanity:1,flash:true};
+let world={walls:[],fuses:[],exit:{x:57,y:3},monsters:[],others:{},noise:{},mapSize:31};
+const CELL=2;
+
+function audioInit(){
+ if(audio)return;
+ try{audio=new (window.AudioContext||window.webkitAudioContext)();master=audio.createGain();master.gain.value=.35;master.connect(audio.destination)}catch(e){}
+}
+function tone(f,d=.1,type='sine',v=.025){if(!audio)return;let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(master);o.start();g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);o.stop(audio.currentTime+d)}
+function scary(){
+ if(!audio)return;
+ const base=35+Math.random()*35;
+ tone(base,.7,'sawtooth',.018);setTimeout(()=>tone(base*1.7,.45,'sine',.012),120);
+}
+function footsteps(){if(Math.random()<.25)tone(55,.07,'square',.009)}
+function scream(){tone(160,.2,'sawtooth',.03);setTimeout(()=>tone(55,.6,'sawtooth',.025),150)}
+async function enableMic(){
+ if(micOn)return;
+ try{
+  audioInit();
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const src=audio.createMediaStreamSource(micStream);analyser=audio.createAnalyser();analyser.fftSize=512;src.connect(analyser);
+  micOn=true;document.getElementById('mic').textContent='ВКЛ';
+  document.getElementById('micBtn').textContent='🎙 МИКРОФОН ВКЛЮЧЁН';
+ }catch(e){document.getElementById('mic').textContent='НЕТ ДОСТУПА';alert('Браузер не дал доступ к микрофону. Разреши микрофон для localhost.')}
+}
+document.getElementById('micBtn').onclick=enableMic;
+
+function voiceTick(){
+ if(!micOn||!analyser||!socket||socket.readyState!==1)return;
+ const data=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(data);
+ let sum=0;for(const v of data){let n=(v-128)/128;sum+=n*n}let rms=Math.sqrt(sum/data.length);
+ const loud=rms>.055;
+ if(loud && performance.now()-lastVoice>280){socket.send(JSON.stringify({t:'noise',level:Math.min(1,rms*8)}));lastVoice=performance.now();tone(28,.06,'sine',.006)}
+}
+
+function connect(){
+ const proto=location.protocol==='https:'?'wss':'ws';
+ socket=new WebSocket(`${proto}://${location.host}`);
+ socket.onopen=()=>socket.send(JSON.stringify({t:'join',name:document.getElementById('name').value.trim()||'LostPlayer'}));
+ socket.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}handle(m)};
+ socket.onclose=()=>{if(gameStarted)alert('Соединение с сервером потеряно. Перезапусти игру.')}
+}
+function send(t,o={}){if(socket&&socket.readyState===1)socket.send(JSON.stringify({t,...o}))}
+function handle(m){
+ if(m.t==='welcome'){myId=m.id;world=m.world;player=m.player;isAdmin=m.rank==='admin';updateRank();gameStarted=true;
+  ['hud','status','hint'].forEach(id=>document.getElementById(id).classList.remove('hidden'));document.getElementById('menu').classList.add('hidden');
+  audioInit();tone(80,.35,'sine',.03);
+ }
+ if(m.t==='state'){world.monsters=m.monsters||[];world.others=m.players||{};world.fuses=m.fuses||world.fuses;world.exit=m.exit||world.exit;
+  if(m.players&&m.players[myId])Object.assign(player,m.players[myId]);updateUI(m)}
+ if(m.t==='admin'){isAdmin=true;updateRank()}
+ if(m.t==='global'){const el=document.getElementById('global');el.textContent=m.msg;el.style.display='block';setTimeout(()=>el.style.display='none',5000);scary()}
+ if(m.t==='hit'){scream();document.getElementById('dead').classList.remove('hidden');gameStarted=false}
+ if(m.t==='win'){document.getElementById('win').classList.remove('hidden');gameStarted=false}
+ if(m.t==='adminlist')document.getElementById('playerList').innerHTML=(m.players||[]).map(p=>`<div><b>${esc(p.name)}</b> — ${p.rank} ${p.id===myId?'(ты)':''} <button onclick="spectateId('${p.id}')">СМОТРЕТЬ</button></div>`).join('');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function updateRank(){document.getElementById('rank').textContent=isAdmin?'АДМИН':'ИГРОК'}
+function updateUI(m){
+ const got=(world.fuses||[]).filter(f=>f.taken).length;document.getElementById('fuses').textContent=got+'/3';
+ document.getElementById('stamina').textContent=Math.round(player.stamina*100)+'%';
+ document.getElementById('players').textContent='Игроков: '+Object.keys(world.others||{}).length;
+ document.getElementById('monsterCount').textContent='Монстров: '+(world.monsters||[]).length;
+ if(m.noise)world.noise=m.noise;
+}
+function openPromo(){document.getElementById('promo').classList.remove('hidden');document.getElementById('promoInput').focus()}
+function closePromo(){document.getElementById('promo').classList.add('hidden')}
+document.getElementById('promoClose').onclick=closePromo;
+document.getElementById('promoSend').onclick=()=>{send('promo',{code:document.getElementById('promoInput').value.trim()});document.getElementById('promoMsg').textContent='Проверяем...'}
+function toggleAdmin(){document.getElementById('admin').classList.toggle('hidden');if(!document.getElementById('admin').classList.contains('hidden'))send('adminlist')}
+document.getElementById('adminClose').onclick=toggleAdmin;
+document.getElementById('flyBtn').onclick=()=>{fly=!fly;document.getElementById('flyBtn').textContent='FLY: '+(fly?'ВКЛ':'ВЫКЛ');send('adminmode',{fly})};
+document.getElementById('specBtn').onclick=()=>{spectate=!spectate;send('adminmode',{spectate});document.getElementById('specBtn').textContent=spectate?'ВЫЙТИ ИЗ СЛЕЖЕНИЯ':'СЛЕДИТЬ'};
+document.getElementById('globalBtn').onclick=()=>{let msg=document.getElementById('globalInput').value.trim();if(msg)send('global',{msg});document.getElementById('globalInput').value=''};
+window.spectateId=id=>send('spectate',{id});
+
+function togglePause(){paused=!paused;document.getElementById('pause').classList.toggle('hidden',!paused)}
+function inputMove(){
+ let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
+ let y=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);
+ let l=Math.hypot(x,y)||1;return{x:x/l,y:y/l,active:!!(x||y)}
+}
+let lastSend=0;
+function tick(){
+ voiceTick();if(!gameStarted||paused)return;
+ const mv=inputMove(), sprint=keys.has('shift')&&player.stamina>0;
+ const speed=sprint?3.6:2.2;
+ if(mv.active){player.a=Math.atan2(mv.y,mv.x);footsteps()}
+ let nx=player.x+mv.x*speed/60,ny=player.y+mv.y*speed/60;
+ if(fly||canMove(nx,player.y))player.x=nx;if(fly||canMove(player.x,ny))player.y=ny;
+ if(sprint)player.stamina=Math.max(0,player.stamina-.004);else player.stamina=Math.min(1,player.stamina+.002);
+ if(keys.has('f')&&!tick.f){player.flash=!player.flash;tone(player.flash?520:180,.06,'square',.012)}tick.f=keys.has('f');
+ if(keys.has('e')&&!tick.e){send('interact');tick.e=true}if(!keys.has('e'))tick.e=false;
+ if(performance.now()-lastSend>45){send('move',{x:player.x,y:player.y,a:player.a,stamina:player.stamina,fly,spectate});lastSend=performance.now()}
+}
+function canMove(x,y){
+ const cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);
+ return !world.walls?.some(w=>w.x===cx&&w.y===cy);
+}
+function render(){
+ ctx.fillStyle='#080704';ctx.fillRect(0,0,W,H);
+ const horizon=H*.49, fov=Math.PI/3, rays=Math.max(160,Math.floor(W/3)), maxD=28;
+ ctx.fillStyle='#19150d';ctx.fillRect(0,0,W,horizon);ctx.fillStyle='#292215';ctx.fillRect(0,horizon,W,H-horizon);
+ for(let r=0;r<rays;r++){
+  const a=player.a-fov/2+fov*r/rays,ca=Math.cos(a),sa=Math.sin(a);let d=0;
+  while(d<maxD&&!world.walls.some(w=>w.x===Math.floor((player.x+ca*d)/CELL)&&w.y===Math.floor((player.y+sa*d)/CELL)))d+=.045;
+  const cd=d*Math.cos(a-player.a),lh=Math.min(H*1.8,H*1.15/(cd+.001)),shade=Math.max(0,1-cd/maxD);
+  ctx.fillStyle=`rgb(${40+shade*75},${35+shade*65},${22+shade*40})`;ctx.fillRect(r*W/rays,horizon-lh/2,W/rays+1,lh);
+ }
+ // fluorescent lights
+ for(let i=0;i<9;i++){ctx.fillStyle='rgba(255,230,150,.06)';ctx.fillRect(W*(.1+i*.1),horizon-H*.24,2,H*.2)}
+ // nearby monsters as silhouettes
+ for(const m of world.monsters||[]){
+  const dx=m.x-player.x,dy=m.y-player.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)-player.a;
+  if(Math.abs(Math.atan2(Math.sin(ang),Math.cos(ang)))<fov*.65&&d<18){
+   const sx=W/2+Math.tan(ang)*(W/(2*Math.tan(fov/2))),h=Math.min(H*.8,H/(d*.9)),y=horizon-h/2;
+   ctx.fillStyle=`rgba(0,0,0,${Math.max(.35,1-d/18)})`;ctx.beginPath();ctx.ellipse(sx,y+h*.55,h*.18,h*.45,0,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='rgba(180,30,15,.7)';ctx.fillRect(sx-h*.08,y+h*.22,h*.045,h*.035);ctx.fillRect(sx+h*.035,y+h*.22,h*.045,h*.035);
+  }
+ }
+ // other players
+ for(const id in world.others){if(id===myId)continue;const p=world.others[id],dx=p.x-player.x,dy=p.y-player.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)-player.a;
+  if(d<15&&Math.abs(Math.atan2(Math.sin(ang),Math.cos(ang)))<fov*.6){const sx=W/2+Math.tan(ang)*(W/(2*Math.tan(fov/2)));ctx.fillStyle='#a5b5a1';ctx.beginPath();ctx.arc(sx,horizon-25,5,0,7);ctx.fill()}
+ }
+ const radius=player.flash?Math.min(W,H)*.46:Math.min(W,H)*.13;
+ const g=ctx.createRadialGradient(W/2,horizon,radius*.05,W/2,horizon,radius);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.55,'rgba(0,0,0,.18)');g.addColorStop(1,'rgba(0,0,0,.95)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ if(player.sanity<.8){ctx.fillStyle=`rgba(255,255,255,${(.8-player.sanity)*.1})`;for(let i=0;i<45;i++)ctx.fillRect(Math.random()*W,Math.random()*H,2,1)}
+}
+function frame(){tick();render();requestAnimationFrame(frame)}
+document.getElementById('start').onclick=()=>{audioInit();connect();};
+document.getElementById('name').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('start').click()});
+setInterval(()=>{if(gameStarted&&Math.random()<.12)scary()},6000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "backrooms-endless-halls-multiplayer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer Backrooms horror game with voice-noise monster AI and admin tools",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
